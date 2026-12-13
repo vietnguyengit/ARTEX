@@ -1449,10 +1449,35 @@ func (b *DockerBackend) Exec(ctx context.Context, taskID string, req ExecRequest
 	if workerID == "" {
 		return ExecResponse{}, fmt.Errorf("%w: task %s worker was removed", ErrNotFound, taskID)
 	}
+	if err := b.ensureWorkspaceDir(taskID, req.Workdir); err != nil {
+		return ExecResponse{}, err
+	}
 
 	resp, err := b.execContainer(ctx, workerID, req, func(ctx context.Context) error { return b.removeExecWorker(ctx, tc, workerID) })
 	resp.ProxyHosts = proxyHosts
 	return resp, err
+}
+
+// ensureWorkspaceDir creates the per-intent workspace directory that exec
+// requests use as their working directory. The runner creates the per-task
+// directory, but nothing created the per-intent subdirs, so the first exec
+// with such a cwd died on chdir inside the worker container. Created here,
+// on first exec, on shared storage: the runner's task dir is the worker's
+// /workspace via bind mount.
+func (b *DockerBackend) ensureWorkspaceDir(taskID, workdir string) error {
+	if !strings.HasPrefix(workdir, "/workspace/") {
+		return nil
+	}
+	rel := strings.TrimPrefix(workdir, "/workspace/")
+	if rel == "" || rel == "." || strings.HasPrefix(rel, "..") || filepath.IsAbs(rel) {
+		return nil
+	}
+	dir := filepath.Join(b.localTaskDir(taskID), rel)
+	if err := os.MkdirAll(dir, 0o775); err != nil {
+		return fmt.Errorf("mkdir workspace %s: %w", dir, err)
+	}
+	_ = os.Chown(dir, WorkerUID, WorkerGID)
+	return nil
 }
 
 // containerAddr returns "" when the inspect fails. Only the proxy's name is
