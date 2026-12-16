@@ -227,7 +227,8 @@ func (s *AssetStore) CoverageEntryCount(taskID int64) (int, error) {
 }
 
 // CoverageLedger loads the ledger document of a task: its entries, the mandatory
-// classes (goal vulnclass), the findings per class and the task's end state.
+// classes (goal vulnclass and the task's coverage_risk_classes), the findings per
+// class and the task's end state.
 func (s *AssetStore) CoverageLedger(taskID int64) (*CoverageLedger, error) {
 	var entries []CoverageEntry
 	rows, err := s.db.Query(`SELECT surface, risk_area, COALESCE(vector,''), COALESCE(actor,''), outcome, evidence, reason, worker, COALESCE(intent_id,0), updated_at
@@ -252,6 +253,14 @@ JOIN tasks t ON t.exploration_id=n.exploration_id
 WHERE t.id=$1 AND n.kind='goal' AND COALESCE(btrim(n.payload->>'vulnclass'),'')<>'' ORDER BY 1`, taskID); err != nil {
 		return nil, err
 	}
+	// Task-level coverage_risk_classes join the mandatory set — the same union
+	// frontier seeding uses in coverage mode — so a driver can pin the class
+	// vocabulary at task creation. BuildCoverageLedger normalises and dedups.
+	_, _, taskClasses, terr := s.TaskCoverageConfig(taskID)
+	if terr != nil {
+		return nil, terr
+	}
+	classes = append(classes, taskClasses...)
 	byClass := map[string]int{}
 	frows, err := s.db.Query(`SELECT lower(btrim(vulnclass)), COUNT(*) FROM findings WHERE task_id=$1 AND btrim(vulnclass)<>'' GROUP BY 1`, taskID)
 	if err != nil {
