@@ -109,6 +109,8 @@ services:
       ARTEX_SANDBOX_INTERACTIVE_SHELL: ${ARTEX_SANDBOX_INTERACTIVE_SHELL:-}
       ARTEX_RUNNER_URL: ${ARTEX_RUNNER_URL:-http://artex-runner:8789}
       ARTEX_RUNNER_TOKEN: ${ARTEX_RUNNER_TOKEN:?Please set ARTEX_RUNNER_TOKEN in .env}
+      # Development opt-out for the fail-closed isolation self-test; set ARTEX_ALLOW_UNISOLATED=1 in .env.
+      ARTEX_ALLOW_UNISOLATED: ${ARTEX_ALLOW_UNISOLATED:-}
     ports:
       - "${ARTEX_BIND_ADDR:-127.0.0.1}:8787:8787"
       - "127.0.0.1:8788:8788"
